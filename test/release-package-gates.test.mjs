@@ -22,6 +22,30 @@ const canonicalZipTest = (name, fn) => test(name, {
   skip: canonicalZipSkip,
 }, fn);
 
+// Windows runners ship no unzip, so archive access goes through the .NET
+// archive API there and through the unzip binary on POSIX hosts.
+function extractArchiveTo(archive, destination) {
+  if (process.platform === 'win32') {
+    return spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($env:ARCHIFY_TEST_ARCHIVE, $env:ARCHIFY_TEST_EXTRACT)"], {
+      encoding: 'utf8',
+      env: { ...process.env, ARCHIFY_TEST_ARCHIVE: archive, ARCHIFY_TEST_EXTRACT: destination },
+    });
+  }
+  return spawnSync('unzip', ['-q', archive, '-d', destination], { encoding: 'utf8' });
+}
+
+function listArchiveEntries(archive) {
+  if (process.platform === 'win32') {
+    return spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; $zip = [System.IO.Compression.ZipFile]::OpenRead($env:ARCHIFY_TEST_ARCHIVE); try { $zip.Entries | ForEach-Object { $_.FullName } } finally { $zip.Dispose() }"], {
+      encoding: 'utf8',
+      env: { ...process.env, ARCHIFY_TEST_ARCHIVE: archive },
+    });
+  }
+  return spawnSync('unzip', ['-Z1', archive], { encoding: 'utf8' });
+}
+
 function spawnBuildZip(outputPath, options = {}) {
   const script = path.join(repoRoot, 'scripts', 'build-zip.sh');
   const { cwd = repoRoot, env = process.env, ...rest } = options;
@@ -599,7 +623,7 @@ canonicalZipTest('package smoke rejects every dependency metadata field in a bui
 
     const extracted = path.join(fixture, 'extracted');
     fs.mkdirSync(extracted);
-    const unzip = spawnSync('unzip', ['-q', archive, '-d', extracted], { encoding: 'utf8' });
+    const unzip = extractArchiveTo(archive, extracted);
     assert.equal(unzip.status, 0, `${unzip.stdout}\n${unzip.stderr}`);
     const builtPackage = path.join(extracted, 'archify');
     const dependencyFields = {
@@ -636,7 +660,7 @@ canonicalZipTest('built archives contain the embedded notifier runtime', () => {
     const build = spawnBuildZip(archive);
     assert.equal(build.status, 0, `${build.stdout}\n${build.stderr}`);
 
-    const listing = spawnSync('unzip', ['-Z1', archive], { encoding: 'utf8' });
+    const listing = listArchiveEntries(archive);
     assert.equal(listing.status, 0, `${listing.stdout}\n${listing.stderr}`);
     const entries = new Set(listing.stdout.trim().split('\n'));
     assert.ok(entries.has('archify/skill-release.json'));
@@ -668,7 +692,7 @@ canonicalZipTest('archive build excludes untracked files and external symlinks f
     const build = spawnBuildZip(archive);
     assert.equal(build.status, 0, `${build.stdout}\n${build.stderr}`);
 
-    const listing = spawnSync('unzip', ['-Z1', archive], { encoding: 'utf8' });
+    const listing = listArchiveEntries(archive);
     assert.equal(listing.status, 0, `${listing.stdout}\n${listing.stderr}`);
     assert.doesNotMatch(listing.stdout, new RegExp(marker), 'untracked files and symlinks must not enter the archive');
   } finally {

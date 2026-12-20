@@ -33,9 +33,13 @@ function metadata(content) {
 function extractArchive(destination) {
   fs.mkdirSync(destination, { recursive: true });
   const archive = path.join(repoRoot, 'archify.zip');
+  // Windows runners ship no unzip. Call the .NET archive API directly: under
+  // the workflow's pwsh parent, Windows PowerShell 5.1 inherits PSModulePath
+  // and loads the PowerShell 7 Archive module, whose Expand-Archive fails
+  // without writing anything and without a failing exit code.
   const result = process.platform === 'win32'
     ? spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
-      'Expand-Archive -LiteralPath $env:ARCHIFY_TEST_ARCHIVE -DestinationPath $env:ARCHIFY_TEST_EXTRACT'], {
+      "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory($env:ARCHIFY_TEST_ARCHIVE, $env:ARCHIFY_TEST_EXTRACT)"], {
       encoding: 'utf8',
       env: { ...process.env, ARCHIFY_TEST_ARCHIVE: archive, ARCHIFY_TEST_EXTRACT: destination },
     })
