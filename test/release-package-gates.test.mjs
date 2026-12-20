@@ -662,7 +662,9 @@ canonicalZipTest('built archives contain the embedded notifier runtime', () => {
 
     const listing = listArchiveEntries(archive);
     assert.equal(listing.status, 0, `${listing.stdout}\n${listing.stderr}`);
-    const entries = new Set(listing.stdout.trim().split('\n'));
+    // PowerShell writes CRLF; split on both endings so Windows entry names
+    // compare exactly like the POSIX unzip listing does.
+    const entries = new Set(listing.stdout.trim().split(/\r?\n/));
     assert.ok(entries.has('archify/skill-release.json'));
     assert.ok(entries.has('archify/scripts/check-update.mjs'));
     assert.ok(entries.has('archify/scripts/delivery-update-child.mjs'));
