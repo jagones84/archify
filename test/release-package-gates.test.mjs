@@ -1670,7 +1670,12 @@ test('CI and tagged releases keep real Windows paths on both Nodes and detailed 
     const job = workflowJob(workflow, 'windows-test-portability');
     assert.match(job, /runs-on:\s*windows-latest/);
     assert.match(job, /node-version:\s*\[22, 24\]/);
-    assert.match(job, /node-version:\s*\$\{\{ matrix\.node-version \}\}/);
+    // The matrix stays [22, 24]; the Node 22 lane maps to the exact canonical
+    // toolchain the ZIP builder declares, so its published bytes stay stable.
+    assert.match(
+      job,
+      /node-version:\s*\$\{\{ matrix\.node-version == 22 && '22\.23\.5' \|\| matrix\.node-version \}\}/,
+    );
     assert.match(job, /npm ci --ignore-scripts/);
     assert.match(job, /node scripts\/run-windows-path-tests\.mjs/);
     assert.ok(job.includes("matrix.node-version == 24 && '--smoke' || ''"),

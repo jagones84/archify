@@ -19,7 +19,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: ${{ matrix.node-version }}
+          # The Node 22 lane rebuilds the canonical ZIP, whose bytes depend on
+          # the builder's Node/zlib toolchain.
+          node-version: ${{ matrix.node-version == 22 && '22.23.5' || matrix.node-version }}
       - name: Install test dependencies
         run: npm ci --ignore-scripts && npm --prefix archify ci --ignore-scripts
       - name: Provision controlled Windows path fixtures
@@ -45,7 +47,8 @@ jobs:
         run: git fetch --force --no-tags origin "+refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 22
+          # The release build compares the canonical ZIP bytes.
+          node-version: '22.23.5'
           cache: npm
           cache-dependency-path: |
             package-lock.json
