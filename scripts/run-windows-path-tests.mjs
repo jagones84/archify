@@ -10,6 +10,7 @@ import {
   sameLocation,
   sidecarNamespaceComponentKey,
 } from '../archify/renderers/shared/path-semantics.mjs';
+import { parseRepositoryRemote } from '../archify/renderers/shared/repository-location.mjs';
 import { checkForUpdate } from '../archify/scripts/check-update.mjs';
 import { stageCleanSkill } from './stage-clean-skill.mjs';
 
@@ -254,10 +255,24 @@ async function runControlledWindowsPathE2E() {
       encoding: 'utf8',
     });
     requireSuccess('repository revision discovery', revision);
+    // The declared evidence repository is the checkout under test, so a fork or
+    // mirror validates against its own origin instead of a fixed upstream URL.
+    const origin = spawnSync('git', ['-C', repoRoot, 'remote', 'get-url', 'origin'], {
+      encoding: 'utf8',
+    });
+    requireSuccess('repository origin discovery', origin);
+    const originLocation = parseRepositoryRemote(origin.stdout.trim());
+    assert.ok(
+      originLocation?.url,
+      `the controlled checkout must declare a supported origin remote: ${JSON.stringify(origin.stdout.trim())}`,
+    );
     const evidenceDiagram = JSON.parse(fs.readFileSync(architectureInput, 'utf8'));
     evidenceDiagram.meta.repository = {
-      url: 'https://github.com/tt-a1i/archify',
+      url: originLocation.url,
       revision: revision.stdout.trim(),
+      // An HTTPS origin keeps exercising web source links; an SSH remote still
+      // verifies origin identity and paths without public links.
+      ...(originLocation.protocol === 'https:' ? {} : { link_mode: 'local-only' }),
     };
     evidenceDiagram.components[0].sources = [{
       path: 'archify/bin/archify.mjs',
